@@ -1,0 +1,13 @@
+#!/usr/bin/env xdg-open
+
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=OGitSec
+Comment=Git repository secret & history auditor
+Exec=OGitSec
+Icon=/usr/share/icons/Owl.png
+Terminal=true
+Categories=OForensics;
+Keywords=OGitSec;owlsec;security;git;secrets;leak;history;forensics;
+StartupNotify=true
