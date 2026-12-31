@@ -9,7 +9,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from . import __author__, __version__, __website__
+from .identity import __author__, __version__, __website__
 from .allowlist_denylist import active_rules
 from .ansi_colour_system import C, color
 from .baseline import default_baseline_path, diff_baseline, load_baseline, save_baseline
@@ -55,6 +55,8 @@ def _run(path: str, **kw: Any) -> Dict[str, Any]:
 
 
 def _finish(res: Dict[str, Any], label: str = "") -> None:
+    if res.get("error"):
+        err(res["error"]); return
     render_result(res)
     if res["findings"]:
         print()
@@ -119,6 +121,8 @@ def module_diff() -> None:
     inc_un = confirm("Include unstaged changes too?", False)
     res = _run(path, worktree=False, history=False, hygiene=False, staged=True, unstaged=inc_un)
     _finish(res, "diff")
+    if res.get("error"):
+        return
     blocking = [f for f in res["findings"] if sev_at_least(f["severity"], "high")]
     print()
     if blocking:

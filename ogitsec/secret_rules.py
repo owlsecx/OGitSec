@@ -201,7 +201,7 @@ _RULE_SPECS: List[Tuple[Any, ...]] = [
     ("jdbc-password", "JDBC URL with Password",
      r"jdbc:[a-z]+://[^\s]*[;?&]password=([^\s;&\"']{3,})", "high", "database", 1, ["jdbc:"], 0.0, _I),
     ("password-assignment", "Hard-coded Password",
-     r"\b(?:pass(?:word|wd)?|pwd|passphrase|db_?pass(?:word)?)" + _Q + _ASSIGN +
+     r"(?<!::)\b(?:pass(?:word|wd)?|pwd|passphrase|db_?pass(?:word)?)" + _Q + _ASSIGN +
      r"""(['"])([^'"\s$%{}<>]{6,128})\1""",
      "medium", "generic", 2, ["pass", "pwd"], 2.5, _I),
     ("generic-secret-assignment", "Generic Secret / API Key Assignment",

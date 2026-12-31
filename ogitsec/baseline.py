@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from . import __version__
+from .identity import __version__
 from .configuration import _BASELINE_DIR
 from .finding_model import sha
 from .ui_primitives import err, stamp

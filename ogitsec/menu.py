@@ -6,7 +6,7 @@ import time
 import traceback
 
 from . import ansi_colour_system as ui
-from . import __website__
+from .identity import __website__
 from .ansi_colour_system import C, clear, color, pause, terminal_width
 from .interactive_modules import module_about, module_allowlist, module_baseline, module_diff, module_entropy, module_full, module_history, module_hook, module_hygiene, module_remediation, module_settings, module_worktree
 from .line_scanner_shared_by_worktree_history_diff import git_available

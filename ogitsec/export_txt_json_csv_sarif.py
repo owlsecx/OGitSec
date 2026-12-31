@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from .html_report import result_to_html
 import csv
 import io
 import json
@@ -11,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List
 
-from . import __version__, __website__
+from .identity import __version__, __website__
 from .ansi_colour_system import C, color
 from .configuration import CONFIG, _APP_DIR
 from .finding_model import _SARIF_LEVEL
@@ -48,6 +49,8 @@ def result_to_txt(result: Dict[str, Any]) -> str:
           f"{st.get('duration_s', 0)}s\n")
     for n in result.get("notes", []):
         w(f"Note     : {n}\n")
+    for f in result.get("accepted", []):
+        w(f"Accepted : {f['rule']} at {f['path']}:{f['line']} fp {f['fingerprint']} (allowlist, not counted)\n")
     w("-" * 70 + "\n")
     for i, f in enumerate(result["findings"], 1):
         loc = f["path"] + (f":{f['line']}" if f["line"] else "")
@@ -141,7 +144,7 @@ def result_to_sarif(result: Dict[str, Any]) -> str:
     return json.dumps(sarif, indent=2)
 
 
-_FORMATTERS = {"txt": (result_to_txt, ".txt"), "json": (result_to_json, ".json"),
+_FORMATTERS = {"html": (result_to_html, ".html"), "txt": (result_to_txt, ".txt"), "json": (result_to_json, ".json"),
                "csv": (result_to_csv, ".csv"), "sarif": (result_to_sarif, ".sarif.json")}
 
 
@@ -238,8 +241,9 @@ def offer_export(result: Dict[str, Any], label: str = "") -> None:
         print(f"  {color('[2]', C.GREEN)}  CSV")
         print(f"  {color('[3]', C.GREEN)}  JSON")
         print(f"  {color('[4]', C.GREEN)}  SARIF (JSON)")
+        print(f"  {color('[5]', C.GREEN)}  HTML")
         fmt = input(color("  [»] Format [1]: ", C.CYAN)).strip() or "1"
-        key = {"1": "txt", "2": "csv", "3": "json", "4": "sarif"}.get(fmt, "txt")
+        key = {"1": "txt", "2": "csv", "3": "json", "4": "sarif", "5": "html"}.get(fmt, "txt")
         fn, ext = _FORMATTERS[key]
         ts = datetime.now().strftime("%Y%m%d-%H%M%S")
         base = f"ogitsec-{label or _safe_name(result['target'])}-{ts}"

@@ -32,6 +32,17 @@ _SKIP_PATH = re.compile(
     r"go\.sum|composer\.lock|Gemfile\.lock|.*\.min\.js|.*\.map)$", _I)
 
 
+_CODE_FILE = re.compile(r"(?i)[\w./~-]*/[\w.-]+\.(?:key|pem|crt|cer|txt|json|ya?ml|conf|cfg|ini|py|js|php)")
+
+
+def is_identifier(s: str) -> bool:
+    """Names made of words (HTTPPasswordMgrWithDefaultRealm, node.token_value); random text is not."""
+    if re.search(r"[^A-Za-z_.\-]", s):
+        return False
+    words = re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+", s)
+    return len(words) > 1 and sum(map(len, words)) / len(words) >= 3.5
+
+
 def is_placeholder(secret: str, line: str = "") -> Optional[str]:
     """Return a reason string if the candidate looks like a placeholder."""
     s = secret.strip().strip("'\"")
@@ -56,6 +67,10 @@ def is_placeholder(secret: str, line: str = "") -> Optional[str]:
         return "constant / env-var name"
     if re.fullmatch(r"[a-zA-Z]+\.[a-zA-Z]+(?:\.[a-zA-Z]+)*", s) and len(s) < 60:
         return "dotted identifier"
+    if is_identifier(s):
+        return "identifier, not a secret"
+    if _CODE_FILE.fullmatch(s):
+        return "path of a file"
     return None
 
 

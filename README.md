@@ -4,17 +4,17 @@
 working tree + full commit history · entropy & rule-based secret detection · low false positives</p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Platform-Linux-0a0a0a?style=flat-square&labelColor=b30000" alt="Platform Linux"/>
-  <img src="https://img.shields.io/badge/Category-OForensics-0a0a0a?style=flat-square&labelColor=b30000" alt="Category OForensics"/>
-  <img src="https://img.shields.io/badge/License-GPL--3.0--only-0a0a0a?style=flat-square&labelColor=b30000" alt="License GPL-3.0-only"/>
-  <img src="https://img.shields.io/badge/Python-3.8%2B-0a0a0a?style=flat-square&labelColor=b30000" alt="Python 3.8+"/>
-  <img src="https://img.shields.io/badge/Deps-stdlib%20only-0a0a0a?style=flat-square&labelColor=b30000" alt="Deps stdlib only"/>
-  <img src="https://img.shields.io/badge/OwlSec-Toolkit-0a0a0a?style=flat-square&labelColor=b30000" alt="OwlSec Toolkit"/>
-  <img src="https://img.shields.io/badge/Version-1.0-0a0a0a?style=flat-square&labelColor=b30000" alt="Version 1.0"/>
+  <img src="https://img.shields.io/badge/Platform-Linux-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/Category-OForensics-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/License-GPL--3.0--only-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/Python-3.8%2B-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/Deps-stdlib%20only-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/OwlSec-Toolkit-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/Version-2.0.0-0a0a0a?style=flat-square&labelColor=b30000"/>
 </p>
 
 <p align="center">
-  <a href="https://github.com/owlsecx/OGitSec/releases/tag/v1.0"><b>⬇️ Download v1.0</b></a> ·
+  <a href="https://github.com/owlsecx/OGitSec/releases/tag/v2.0.0"><b>⬇️ Download v2.0.0</b></a> ·
   <a href="https://owlsec.org"><b>owlsec.org</b></a>
 </p>
 
@@ -33,7 +33,7 @@ OGitSec hunts secrets in a Git repository — not just the current working tree,
 but the **full commit history** where leaked keys usually hide after a "fix"
 commit. It combines signature rules with a Shannon-entropy engine, applies
 false-positive heuristics and allow/deny lists, supports a baseline to suppress
-known findings, and maps results to CWE / MITRE ATT&CK.
+known findings, and keeps accepted ones visible.
 
 ---
 
@@ -55,8 +55,9 @@ re-runs only show what's new — without ever touching the repo. That is OGitSec
 - **False-positive heuristics**, allow/deny lists, `.gitignore`-aware fallback
 - **Baseline** to suppress known findings on re-runs
 - Works with or without `git` on PATH (gitignore fallback matcher)
-- CWE + MITRE ATT&CK mapping, weighted grade
-- Exports TXT / JSON / CSV / SARIF; interactive menu + CLI
+- Severity for every finding and a weighted risk from 0 to 100
+- Exports HTML / TXT / JSON / CSV / SARIF; interactive menu + CLI
+- **Clear results** — a scan that could not run or found no file is an error, never "clean"
 
 ---
 
@@ -71,7 +72,7 @@ re-runs only show what's new — without ever touching the repo. That is OGitSec
 ## 📥 Install / Download
 
 **Prebuilt Linux x86-64 binary** — download `OGitSec` from the
-[v1.0 release](https://github.com/owlsecx/OGitSec/releases/tag/v1.0):
+[v2.0.0 release](https://github.com/owlsecx/OGitSec/releases/tag/v2.0.0):
 
 ```bash
 chmod +x OGitSec
@@ -98,11 +99,28 @@ OGitSec --path ./repo --history                  # plus full commit history
 OGitSec --path ./repo --history-only --json      # history only, JSON output
 OGitSec --path ./repo --staged                   # staged changes (pre-commit use)
 OGitSec --path ./repo --format sarif -o secrets.sarif --fail-on high
-OGitSec --path ./repo --save-baseline            # record a baseline, then --new-only
+OGitSec --path ./repo --save-baseline before.json
 OGitSec --print-hook                             # print a pre-commit hook
 OGitSec --list-rules
 OGitSec --version
+OGitSec --path ./repo --format html -o secrets.html
+OGitSec --path ./repo --allowlist allow.txt      # known-good findings, one per line
+OGitSec --path ./repo --baseline before.json --new-only --fail-on medium
 ```
+
+Exit codes: `0` ok, `1` findings at or above `--fail-on`, `2` error or nothing scanned.
+
+### Allowlist
+
+```
+fp:6a1f0c9be2d34455a7e1  # one finding, by the fingerprint in the report
+path:docs/*
+rule:firebase-url
+secret:^AKIA[0-9A-Z]{12}DEMO$
+commit:1a2b3c4d
+```
+
+Accepted findings are not counted but stay listed in every report.
 
 `--help` lists every option.
 
@@ -128,6 +146,10 @@ ogitsec/cli_mode.py
 ogitsec/configuration.py
 ogitsec/entropy_engine.py
 ogitsec/entry_point.py
+ogitsec/html_report.py
+ogitsec/htmlkit.py
+ogitsec/identity.py
+ogitsec/interrupt.py
 ogitsec/export_txt_json_csv_sarif.py
 ogitsec/false_positive_heuristics.py
 ogitsec/finding_model.py

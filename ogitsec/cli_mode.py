@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from . import ansi_colour_system as ui
-from . import __author__, __version__, __website__
+from .identity import __author__, __version__, __website__
 from .baseline import diff_baseline, load_baseline, save_baseline
 from .configuration import CONFIG
 from .entropy_engine import classify_charset, shannon_entropy
@@ -120,6 +120,13 @@ def cli_main(argv: Optional[List[str]] = None) -> int:
         CONFIG["skip_fixtures"] = False
     if a.timeout:
         CONFIG["git_timeout"] = max(5.0, float(a.timeout))
+    for given in (a.allowlist, a.denylist):
+        if given and not Path(given).expanduser().is_file():
+            print(f"[ERROR] list not found: {given}", file=sys.stderr)
+            return 2
+    if a.new_only and not a.baseline:
+        print("[ERROR] --new-only needs --baseline FILE", file=sys.stderr)
+        return 2
     if a.allowlist:
         CONFIG["allowlist_file"] = a.allowlist
     if a.denylist:
@@ -192,11 +199,15 @@ def cli_main(argv: Optional[List[str]] = None) -> int:
             report = dict(res, findings=diff["new"], summary=summarize(diff["new"]))
     if a.min_severity != "info":
         kept = [f for f in report["findings"] if sev_at_least(f["severity"], a.min_severity)]
-        report = dict(report, findings=kept, summary=summarize(kept))
+        hidden = len(report["findings"]) - len(kept)
+        report = dict(report, findings=kept, notes=report["notes"] + (
+            [f"{hidden} finding(s) below {a.min_severity} hidden, the risk counts them"] if hidden else []))
     if a.save_baseline is not None:
         p = save_baseline(res, a.save_baseline or None)
         if p:
             print(f"[+] baseline saved: {p} ({len(res['findings'])} fingerprints)", file=sys.stderr)
+        else:
+            return 2
     fmt = "json" if a.json else a.format
     if fmt == "text":
         if a.quiet:
@@ -205,9 +216,12 @@ def cli_main(argv: Optional[List[str]] = None) -> int:
                     ", ".join(f"{k}={v}" for k, v in s["by_severity"].items() if v) +
                     f" — risk {s['risk']}/100")
             print(line if s["total"] else "OGitSec: clean — no findings", file=sys.stderr)
+            for note in report["notes"]:
+                print(f"[!] {note}", file=sys.stderr)
         else:
             if a.output:
-                _emit(result_to_txt(report), a.output)
+                if _emit(result_to_txt(report), a.output):
+                    return 2
             else:
                 if not ui._NO_COLOR:
                     banner()
@@ -219,7 +233,8 @@ def cli_main(argv: Optional[List[str]] = None) -> int:
                     print(remediation_text(report["findings"]))
     else:
         fn, _ = _FORMATTERS[fmt]
-        _emit(fn(report), a.output)
+        if _emit(fn(report), a.output):
+            return 2
     if a.fail_on:
         hits = [f for f in report["findings"] if sev_at_least(f["severity"], a.fail_on)]
         if hits:

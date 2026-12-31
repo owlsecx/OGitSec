@@ -5,7 +5,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import __version__
+from .identity import __version__
 from .ansi_colour_system import C
 from .finding_model import SEVERITIES, _SEV_RANK
 from .gitignore_fallback_matcher_used_when_git_is_unavailable import scan_diff, scan_history, scan_hygiene, scan_worktree
@@ -57,7 +57,13 @@ def run_scan(path: str, worktree: bool = True, history: bool = False, staged: bo
             result["notes"].append(f"{name} scan error: {e}")
     result["findings"].sort(key=lambda f: (-_SEV_RANK.get(f["severity"], 0), f["source"],
                                            f["path"], f["line"]))
-    result["notes"].extend(ctx.notes)
+    result["notes"].extend(ctx.notes + ctx.failed)
+    result["accepted"] = ctx.accepted
+    ran = set(result["modes"]) - {"history" if "history" in f else "diff" for f in ctx.failed}
+    if ctx.failed and not ran & {"worktree", "history"}:
+        result["error"] = "; ".join(ctx.failed)
+    elif {"worktree", "history"} & ran and not ctx.files_scanned and not result["findings"]:
+        result["error"] = f"nothing was scanned in {target}: no readable text file"
     if ctx.allow.errors:
         result["notes"].extend(ctx.allow.errors)
     result["stats"] = {

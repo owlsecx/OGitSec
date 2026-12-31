@@ -26,16 +26,54 @@ class ScanContext:
         self.lines_scanned = 0
         self.skipped: Counter = Counter()
         self.notes: List[str] = []
+        self.failed: List[str] = []             # stages that could not run
+        self.accepted: List[Dict[str, Any]] = []
+
+    def accept(self, f: Dict[str, Any], raw_secret: str = "") -> bool:
+        """True when the allowlist accepts the finding; it stays listed as accepted."""
+        if not self.allow.suppresses(f, raw_secret):
+            return False
+        self.suppressed["allowlist"] += 1
+        if all(a["fingerprint"] != f["fingerprint"] for a in self.accepted):
+            self.accepted.append(f)
+        return True
+
+
+_EXAMPLE_HOST = re.compile(r"@(?:[\w-]+\.)*example(?:\.(?:com|org|net))?(?![\w.-]*\w)", re.I)
+_LONG_LINE = 4000
+
+
+def _pieces(line: str) -> Iterator[str]:
+    """Parts of a very long line; they overlap and are cut between words."""
+    start = 0
+    while len(line) - start > _LONG_LINE:
+        end = start + _LONG_LINE
+        cut = max(line.rfind(ch, end - 600, end) for ch in " ,;")
+        end = cut + 1 if cut > 0 else end
+        yield line[start:end]
+        back = max(line.rfind(ch, end - 400, end - 200) for ch in " ,;")
+        start = back + 1 if back > 0 else end - 300
+    yield line[start:]
 
 
 def scan_line(ctx: ScanContext, line: str, path: str, lineno: int, source: str,
               commit: str = "", author: str = "", date: str = "",
               message: str = "") -> List[Dict[str, Any]]:
-    """Run all rules (and entropy) against a single line."""
-    out: List[Dict[str, Any]] = []
-    if len(line) > 4000:
-        line = line[:4000]
+    """Run all rules (and entropy) against a single line of any length."""
     ctx.lines_scanned += 1
+    if len(line) <= _LONG_LINE:
+        return _scan_piece(ctx, line, path, lineno, source, commit, author, date, message)
+    found: Dict[str, Dict[str, Any]] = {}
+    for part in _pieces(line):
+        for f in _scan_piece(ctx, part, path, lineno, source, commit, author, date, message):
+            found.setdefault(f["fingerprint"], f)
+    return list(found.values())
+
+
+def _scan_piece(ctx: ScanContext, line: str, path: str, lineno: int, source: str,
+              commit: str = "", author: str = "", date: str = "",
+              message: str = "") -> List[Dict[str, Any]]:
+    out: List[Dict[str, Any]] = []
     low = line.lower()
     inline_ok = bool(_INLINE_ALLOW.search(line))
     fixture = CONFIG.get("skip_fixtures", True) and is_fixture_path(path)
@@ -56,6 +94,10 @@ def scan_line(ctx: ScanContext, line: str, path: str, lineno: int, source: str,
                 continue
             if rule.family not in ("privkey",) and not rule.custom:
                 reason = is_placeholder(secret, line)
+                if rule.id == "generic-secret-assignment" and not m.group(1) and line[m.end():m.end() + 1] in ("(", "["):
+                    reason = "code, not a value"
+                if rule.family in ("url", "database") and _EXAMPLE_HOST.match(line, m.start(rule.group) + len(secret)):
+                    reason = "example host"
                 if reason:
                     ctx.suppressed["placeholder"] += 1
                     continue
@@ -70,8 +112,7 @@ def scan_line(ctx: ScanContext, line: str, path: str, lineno: int, source: str,
             if inline_ok:
                 ctx.suppressed["inline-pragma"] += 1
                 continue
-            if ctx.allow.suppresses(f, secret):
-                ctx.suppressed["allowlist"] += 1
+            if ctx.accept(f, secret):
                 continue
             seen.add(secret)
             out.append(f)
@@ -86,8 +127,7 @@ def scan_line(ctx: ScanContext, line: str, path: str, lineno: int, source: str,
             f = make_finding(source, "high-entropy-string", "High-entropy string near secret keyword",
                              sevr, path, lineno, tok, line, ent,
                              "low" if fixture else "medium", commit, author, date, message)
-            if ctx.allow.suppresses(f, tok):
-                ctx.suppressed["allowlist"] += 1
+            if ctx.accept(f, tok):
                 continue
             seen.add(tok)
             out.append(f)

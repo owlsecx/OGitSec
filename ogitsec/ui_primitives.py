@@ -4,7 +4,7 @@ import textwrap
 from datetime import datetime, timezone
 from typing import Dict, List, Optional
 
-from . import __author__, __version__, __website__
+from .identity import __author__, __version__, __website__
 from .ansi_colour_system import C, _strip_ansi, color, terminal_width
 
 def banner() -> None:

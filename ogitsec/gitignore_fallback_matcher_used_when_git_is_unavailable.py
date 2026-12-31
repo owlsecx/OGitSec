@@ -179,7 +179,7 @@ def scan_worktree(path: str, respect_gitignore: Optional[bool] = None,
 _COMMIT_MARK = "\x1eOGITSEC-COMMIT\x1f"
 
 
-_HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
+_HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 
 
 def _unquote_git_path(p: str) -> str:
@@ -198,7 +198,7 @@ def parse_patch_stream(lines: Iterable[str], ctx: ScanContext, source: str,
     findings: List[Dict[str, Any]] = []
     commit = author = date = subject = ""
     path = ""
-    new_line = 0
+    new_line = left = 0                          # left: added lines still to come in this hunk
     commits_seen = 0
     skip_file = False
     for ln in lines:
@@ -217,8 +217,9 @@ def parse_patch_stream(lines: Iterable[str], ctx: ScanContext, source: str,
         if ln.startswith("diff --git "):
             path = ""
             skip_file = False
+            left = 0
             continue
-        if ln.startswith("+++ "):
+        if not left and ln.startswith("+++ "):
             tgt = ln[4:]
             if tgt.strip() == "/dev/null":
                 path = ""
@@ -236,8 +237,10 @@ def parse_patch_stream(lines: Iterable[str], ctx: ScanContext, source: str,
         m = _HUNK_RE.match(ln)
         if m:
             new_line = int(m.group(1))
+            left = int(m.group(2) or 1)
             continue
         if ln.startswith("+"):
+            left = max(0, left - 1)
             if path and not skip_file:
                 ctx.bytes_scanned += len(ln)
                 findings.extend(scan_line(ctx, ln[1:], path, new_line, source,
@@ -274,11 +277,11 @@ def scan_history(path: str, depth: Optional[int] = None, ctx: Optional[ScanConte
                  since: str = "") -> Tuple[List[Dict[str, Any]], ScanContext]:
     ctx = ctx or ScanContext()
     if not git_available():
-        ctx.notes.append("git not installed — history scan skipped")
+        ctx.failed.append("git not installed — history scan skipped")
         return [], ctx
     root = find_repo_root(path)
     if not root:
-        ctx.notes.append("not a git repository — history scan skipped")
+        ctx.failed.append("not a git repository — history scan skipped")
         return [], ctx
     n = int(depth if depth is not None else CONFIG.get("history_depth", 500))
     refs = CONFIG.get("all_refs", True) if all_refs is None else all_refs
@@ -345,11 +348,11 @@ def scan_diff(path: str, staged: bool = True, unstaged: bool = False,
               ctx: Optional[ScanContext] = None) -> Tuple[List[Dict[str, Any]], ScanContext]:
     ctx = ctx or ScanContext()
     if not git_available():
-        ctx.notes.append("git not installed — diff scan skipped")
+        ctx.failed.append("git not installed — diff scan skipped")
         return [], ctx
     root = find_repo_root(path)
     if not root:
-        ctx.notes.append("not a git repository — diff scan skipped")
+        ctx.failed.append("not a git repository — diff scan skipped")
         return [], ctx
     findings: List[Dict[str, Any]] = []
     base = ["diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--diff-filter=ACMR"]
@@ -366,7 +369,7 @@ def scan_diff(path: str, staged: bool = True, unstaged: bool = False,
             if not out.strip():
                 ctx.notes.append(f"no {src} changes")
         except GitError as e:
-            ctx.notes.append(f"{src} diff failed: {e}")
+            ctx.failed.append(f"{src} diff failed: {e}")
     return findings, ctx
 
 
@@ -659,7 +662,7 @@ def scan_hygiene(path: str, depth: Optional[int] = None,
         findings.extend(check_tracked_sensitive(list_worktree_files(root, True, ctx)))
     findings.extend(check_gitignore(root, tracked))
     findings.extend(check_hooks(root))
-    return [f for f in findings if not ctx.allow.suppresses(f)], ctx
+    return [f for f in findings if not ctx.accept(f)], ctx
 
 
 _ROTATION: Dict[str, List[str]] = {

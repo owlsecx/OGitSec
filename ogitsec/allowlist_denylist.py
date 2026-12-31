@@ -46,7 +46,7 @@ class Allowlist:
             kind, _, val = ln.partition(":")
             kind = kind.lower()
             if kind == "fp" and val:
-                self.fingerprints.add(val.strip())
+                self.fingerprints.add(val.split("#", 1)[0].strip())
             elif kind == "rule" and val:
                 self.rules.add(val.strip())
             elif kind == "path" and val:

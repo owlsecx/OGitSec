@@ -88,6 +88,8 @@ def render_summary(result: Dict[str, Any]) -> None:
         sk = st.get("skipped") or {}
         if sk:
             print("  │ Skipped   : " + ", ".join(f"{k}={v}" for k, v in sk.items()))
+    for f in result.get("accepted", [])[:10]:
+        print(color(f"  │ Accepted  : {f['rule']} at {f['path']}:{f['line']}", C.DIM))
     for n in result.get("notes", []):
         warn(n)
 
